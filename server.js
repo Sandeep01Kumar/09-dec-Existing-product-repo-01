@@ -1,4 +1,5 @@
 const http = require('http');
+const express = require('express');
 
 const DEFAULT_PORT = 3000;
 const MIN_PORT = 1024;
@@ -6,8 +7,12 @@ const MAX_PORT = 65535;
 const HOST = '127.0.0.1';
 const SHUTDOWN_GRACE_MS = 1000;
 
+const app = express();
+app.get('/good-evening', (req, res) => res.status(200).type('text/plain').send('Good evening\n'));
+
 const ROUTES = Object.freeze([
   Object.freeze({ method: 'GET', path: '/hello', handler: handleHello }),
+  Object.freeze({ method: 'GET', path: '/good-evening', handler: app }),
 ]);
 
 let server;
