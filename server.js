@@ -68,6 +68,23 @@ function handleNotFound(req, res) {
   sendText(res, 404, 'Not Found');
 }
 
+function handleFailure(res, error) {
+  console.error(`Request handling failed: ${error.message}`);
+
+  if (res.writableEnded) {
+    return;
+  }
+
+  // A response whose headers are already sent cannot carry a 500 any more, and leaving it
+  // unterminated would hold its socket, so the begun exchange is torn down instead.
+  if (res.headersSent) {
+    res.destroy();
+    return;
+  }
+
+  sendText(res, 500, 'Internal Server Error');
+}
+
 function matchRoute(method, pathname) {
   return ROUTES.find((route) => route.method === method && route.path === pathname);
 }
@@ -82,26 +99,23 @@ function handleRequest(req, res) {
     const route = matchRoute(req.method, url.pathname);
 
     if (route) {
-      route.handler(req, res);
+      route.handler(req, res, (error) => {
+        // Express answers its own failures with a page carrying the error stack when it is handed
+        // no continuation, so the app is given one that keeps the exchange inside this containment.
+        if (error) {
+          handleFailure(res, error);
+          return;
+        }
+
+        // No error means the framework's own router matched no layer for this target.
+        handleNotFound(req, res);
+      });
       return;
     }
 
     handleNotFound(req, res);
   } catch (error) {
-    console.error(`Request handling failed: ${error.message}`);
-
-    if (res.writableEnded) {
-      return;
-    }
-
-    // A response whose headers are already sent cannot carry a 500 any more, and leaving it
-    // unterminated would hold its socket, so the begun exchange is torn down instead.
-    if (res.headersSent) {
-      res.destroy();
-      return;
-    }
-
-    sendText(res, 500, 'Internal Server Error');
+    handleFailure(res, error);
   }
 }
 
